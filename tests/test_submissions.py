@@ -1,7 +1,9 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.conftest import new_owner, new_widget
 
@@ -158,3 +160,14 @@ def test_unexpected_crash_is_a_json_500_the_browser_can_read(client, widget, mon
     assert response.status_code == 500
     assert "secret" not in response.text
     assert response.headers["access-control-allow-origin"] == "*"
+
+
+def test_widget_deleted_while_a_submission_is_in_progress_is_a_404(make_app):
+    def delete_widget_during_geo_lookup(request):
+        client.delete(f"/api/widgets/{widget['id']}", headers=owner)
+        return httpx.Response(503)
+
+    client = TestClient(make_app(geo=delete_widget_during_geo_lookup, geo_local_test_ip="8.8.8.8"))
+    owner = new_owner(client)
+    widget = new_widget(client, owner)
+    assert submit(client, widget).status_code == 404

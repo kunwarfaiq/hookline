@@ -38,7 +38,7 @@ and the example file sets a stand-in address to look up. All settings are explai
 ## Check it
 
 ```
-python -m pytest                                  121 tests, no network needed
+python -m pytest                                  122 tests, no network needed
 
 python run.py --mock-geo --fail-email             in one terminal
 python -m scripts.probe                           in another: all six acceptance probes, live

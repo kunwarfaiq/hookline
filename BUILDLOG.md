@@ -20,6 +20,7 @@ decisions listed below.
 | The live check then waited two minutes for the server that had died | Same run | Waiting stops as soon as the process is gone |
 | The first design said a repeated `Idempotency-Key` is noticed before the geo lookup. The code notices it after, inside the database transaction | Comparing the design with the code | The design was corrected. The transaction is the right place, because two retries can arrive at the same moment |
 | A new test could fail at random, because the background worker could finish the job the test was editing | Reading the test again | That test runs without the worker |
+| Deleting a widget while a visitor's submission was waiting for the geo lookup gave the visitor a 500 | Reading the finished code | The widget is checked again inside the transaction, so the answer is a 404. A test was added first and failed |
 | Running the tests on parallel workers was slower, not faster | Measuring | Dropped it. The real cost was password hashing and disk flushes, now cheap in tests only |
 
 ## Risks that were checked on purpose

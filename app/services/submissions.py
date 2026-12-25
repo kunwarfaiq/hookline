@@ -61,6 +61,8 @@ class Submissions:
         data_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         # write() holds the only write lock, so two retries arriving together cannot both insert.
         with self.db.write() as conn:
+            if widgets.public(conn, widget["id"]) is None:
+                raise NotFound("Widget not found.")  # deleted while we were looking up the location
             earlier = submissions.by_idempotency_key(conn, widget["id"], key) if key else None
             if earlier:
                 if earlier["data_hash"] != data_hash:
