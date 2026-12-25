@@ -44,7 +44,7 @@ website's JavaScript can read from it.
 | `widgets` | id, tenant_id, type, title, description, fields (JSON), button_text, display (JSON) | (tenant_id, created_at) |
 | `submissions` | id, tenant_id, widget_id, data (JSON), country, country_code, city, geo_provider, origin, idempotency_key | (tenant_id, created_at), (widget_id, created_at), unique (widget_id, idempotency_key) |
 | `spam_blocked` | widget_id, day, count | one counter row per widget per day |
-| `jobs` | submission_id, status, attempts, run_at, last_error | (status, run_at) |
+| `jobs` | submission_id, status, attempts, run_at, last_error | (status, run_at), one job per submission |
 
 **Tenancy.** Every owner query filters on `tenant_id`. On top of that, `submissions` has a
 two-column foreign key `(widget_id, tenant_id)`, so the database itself refuses a submission
@@ -64,8 +64,8 @@ POST /submissions
   honeypot filled?            fake 201, nothing stored, spam counter +1
   a field is invalid?         422 with one message per field
   too many for this widget?   429 + Retry-After
-  same Idempotency-Key?       200 with the original submission, nothing done twice
   geo: provider A, else B, else no geo
+  same Idempotency-Key?       200 with the original submission, or 409 if the answers differ
   store submission + notification job in one transaction
 201
 ```

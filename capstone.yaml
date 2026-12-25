@@ -1,0 +1,34 @@
+# Read by the evaluator. Needs Python 3.11+, nothing else.
+name: hookline
+install: pip install -r requirements.txt
+seed: python -m scripts.seed
+run: python run.py --mock-geo
+test: python -m pytest -q
+base_url: http://localhost:8000
+health: /health
+second_origin: http://localhost:5500
+
+demo:
+  widget_id: wgt_demo_signup
+  owner: { email: bakery@example.com, password: change-me-demo-password }
+  other_tenant: { email: cycles@example.com, password: change-me-demo-password }
+
+endpoints:
+  login: POST /api/auth/login
+  widgets: GET /api/widgets
+  loader: GET /widget.js?id=wgt_demo_signup
+  config: GET /widgets/wgt_demo_signup/config
+  submit: POST /submissions
+  dashboard: GET /api/submissions
+  stats: GET /api/stats
+
+# All six at once: start with "python run.py --mock-geo --fail-email", then "python -m scripts.probe"
+probes:
+  valid_submission: '{"widget_id": "wgt_demo_signup", "fields": {"email": "ada@example.com"}}'
+  max_body_bytes: 16384
+  rate_limit: 10 at once per IP, then 1 per second
+  geo_provider_a_down: curl -X POST http://localhost:9100/a/down
+  geo_provider_b_down: curl -X POST http://localhost:9100/b/down
+  geo_providers_up: curl -X POST http://localhost:9100/a/up && curl -X POST http://localhost:9100/b/up
+  email_fails: python run.py --mock-geo --fail-email
+  honeypot: '{"widget_id": "wgt_demo_signup", "fields": {"email": "bot@example.com", "fax_number": "555"}}'
