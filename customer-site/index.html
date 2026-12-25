@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rosewood Bakery</title>
+  <style>
+    /* The bakery's own styles. The loud button and input rules are here on purpose:
+       they must not reach the widget, and the widget's must not reach this page. */
+    body { margin: 0; font: 17px/1.6 Georgia, serif; color: #3b2a20; background: #fbf5ec; }
+    main { max-width: 640px; margin: 0 auto; padding: 48px 20px 120px; }
+    h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
+    h2 { margin: 40px 0 12px; }
+    button { background: crimson; text-transform: uppercase; transform: rotate(2deg); }
+    input { border: 4px dashed crimson; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Rosewood Bakery</h1>
+    <p>Sourdough, rye and cardamom buns, baked before sunrise every day except Monday.</p>
+
+    <h2>Hear about new bakes</h2>
+    <!-- Hookline: this one line is all the customer pasted -->
+    <script src="http://localhost:8000/widget.js?id=wgt_demo_signup"></script>
+
+    <h2>Visit us</h2>
+    <p>14 Mill Lane, open from 7 until the shelves are empty.</p>
+  </main>
+
+  <!-- A second widget on the same page, this time a popover -->
+  <script src="http://localhost:8000/widget.js?id=wgt_demo_popover"></script>
+</body>
+</html>

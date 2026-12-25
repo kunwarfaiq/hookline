@@ -1,4 +1,4 @@
-"""Start Hookline.
+"""Start Hookline on port 8000 and a pretend customer website on port 5500.
 
     python run.py               real geo providers
     python run.py --mock-geo    local stand-ins that can be switched off, see scripts/mock_geo.py
@@ -11,7 +11,7 @@ import uvicorn
 
 from app.config import Settings
 from app.main import create_app
-from scripts import mock_geo
+from scripts import customer_site, mock_geo
 
 
 def main() -> None:
@@ -30,6 +30,9 @@ def main() -> None:
         os.environ["EMAIL_MODE"] = "fail"
 
     settings = Settings.from_env()
+    customer_site.make_server().start_in_background()
+    print(f"\n  API            http://localhost:{settings.port}\n  Customer site  http://localhost:{customer_site.PORT}\n", flush=True)
+
     # uvicorn believes X-Forwarded-For from localhost by default, which would let a local proxy or
     # script pick its own IP and dodge the rate limit. We read that header ourselves, and only
     # when TRUST_PROXY_HEADERS is on.
