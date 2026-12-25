@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services import accounts
 
 PASSWORD = "correct-horse-battery"
 
@@ -16,6 +17,12 @@ SIGNUP_WIDGET = {
     ],
     "button_text": "Sign up",
 }
+
+
+@pytest.fixture(autouse=True)
+def cheap_password_hashes(monkeypatch):
+    """Nearly every test signs up an owner. test_owner_api checks the real cost once."""
+    monkeypatch.setattr(accounts, "SCRYPT_COST", 2**4)
 
 
 @pytest.fixture

@@ -3,10 +3,12 @@ import logging
 
 from fastapi import FastAPI
 
-from .api import errors, owner
+from .api import errors, owner, public
+from .api.middleware import BodyLimit, PublicCors
 from .config import Settings
 from .data.db import Database
 from .services.accounts import Accounts
+from .services.submissions import Submissions
 from .services.widgets import Widgets
 
 
@@ -22,13 +24,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = db
     app.state.accounts = Accounts(db, settings.session_hours)
     app.state.widgets = Widgets(db, settings.public_base_url)
+    app.state.submissions = Submissions(db)
 
     errors.install(app)
+    # The last one added runs first: CORS, then the size limit, then the crash handler, then the routes.
     app.add_middleware(errors.UnhandledErrors)
+    app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes, seconds=settings.body_timeout_seconds)
+    app.add_middleware(PublicCors)
 
     @app.get("/health", tags=["service"])
     def health():
         return {"status": "ok"}
 
     app.include_router(owner.router)
+    app.include_router(public.router)
     return app

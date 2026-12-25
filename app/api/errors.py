@@ -38,7 +38,9 @@ def _bad_body(_: Request, exc: RequestValidationError | ValidationError):
     fields = {}
     for problem in problems:
         path = [str(part) for part in problem["loc"] if part not in ("body", "query", "path")]
-        fields[".".join(path) or "body"] = problem["msg"].removeprefix("Value error, ")
+        # The path can contain a key the client made up, so shorten it and replace broken unicode.
+        name = ".".join(path)[:100].encode("utf-8", "replace").decode()
+        fields[name or "body"] = problem["msg"].removeprefix("Value error, ")
     return error_response(422, "validation_failed", "Some values are missing or not allowed.", fields)
 
 

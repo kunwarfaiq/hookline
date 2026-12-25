@@ -8,18 +8,23 @@ from ..data.db import Database, timestamp
 from ..errors import Conflict, Unauthorized
 
 
+# Slow on purpose, so a stolen database is expensive to crack. The cost is stored inside each
+# hash, so it can be raised later without locking out existing accounts.
+SCRYPT_COST = 2**14
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    return f"{salt.hex()}${_scrypt(password, salt)}"
+    return f"{SCRYPT_COST}${salt.hex()}${_scrypt(password, salt, SCRYPT_COST)}"
 
 
-def _scrypt(password: str, salt: bytes) -> str:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+def _scrypt(password: str, salt: bytes, cost: int) -> str:
+    return hashlib.scrypt(password.encode(), salt=salt, n=cost, r=8, p=1).hex()
 
 
 def _password_matches(password: str, stored: str) -> bool:
-    salt, expected = stored.split("$")
-    return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), expected)
+    cost, salt, expected = stored.split("$")
+    return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt), int(cost)), expected)
 
 
 def _hash_token(token: str) -> str:

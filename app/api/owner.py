@@ -1,5 +1,7 @@
-"""The owner API: accounts and widget management. Everything but signup and login needs a token."""
-from fastapi import APIRouter, Request
+"""The owner API: accounts, widgets, submissions. Everything but signup and login needs a token."""
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
 
 from .deps import TenantId, Token
 from .schemas import Login, Signup, WidgetBody
@@ -51,3 +53,20 @@ def delete_widget(widget_id: str, tenant_id: TenantId, request: Request):
 @router.get("/widgets/{widget_id}/snippet", tags=["widgets"])
 def get_snippet(widget_id: str, tenant_id: TenantId, request: Request):
     return {"snippet": request.app.state.widgets.get(tenant_id, widget_id)["snippet"]}
+
+
+@router.get("/submissions", tags=["submissions"])
+def list_submissions(
+    tenant_id: TenantId,
+    request: Request,
+    widget_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+):
+    """Newest first."""
+    return request.app.state.submissions.list(tenant_id, widget_id, limit, offset)
+
+
+@router.get("/submissions/{submission_id}", tags=["submissions"])
+def get_submission(submission_id: str, tenant_id: TenantId, request: Request):
+    return request.app.state.submissions.get(tenant_id, submission_id)

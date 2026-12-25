@@ -1,0 +1,62 @@
+"""SQL for submissions."""
+import json
+
+from .db import new_id, timestamp
+
+
+def _to_dict(row) -> dict | None:
+    if row is None:
+        return None
+    submission = dict(row)
+    submission["data"] = json.loads(submission["data"])
+    return submission
+
+
+def insert(conn, widget: dict, data: dict, data_hash: str, origin: str | None, idempotency_key: str | None) -> dict:
+    submission = {
+        "id": new_id("sub"),
+        "tenant_id": widget["tenant_id"],
+        "widget_id": widget["id"],
+        "data": data,
+        "data_hash": data_hash,
+        "origin": origin,
+        "idempotency_key": idempotency_key,
+        "created_at": timestamp(),
+    }
+    conn.execute(
+        "INSERT INTO submissions (id, tenant_id, widget_id, data, data_hash, origin, idempotency_key, created_at)"
+        " VALUES (:id, :tenant_id, :widget_id, :data, :data_hash, :origin, :idempotency_key, :created_at)",
+        {**submission, "data": json.dumps(data)},
+    )
+    return submission
+
+
+def by_idempotency_key(conn, widget_id: str, key: str) -> dict | None:
+    return _to_dict(
+        conn.execute(
+            "SELECT * FROM submissions WHERE widget_id = ? AND idempotency_key = ?", (widget_id, key)
+        ).fetchone()
+    )
+
+
+OWNER_COLUMNS = "id, widget_id, data, country, country_code, city, geo_provider, origin, created_at"
+
+
+def list_for(conn, tenant_id: str, widget_id: str | None, limit: int, offset: int) -> tuple[list[dict], int]:
+    where, params = "tenant_id = ?", [tenant_id]
+    if widget_id:
+        where, params = f"{where} AND widget_id = ?", [*params, widget_id]
+    total = conn.execute(f"SELECT count(*) FROM submissions WHERE {where}", params).fetchone()[0]
+    rows = conn.execute(
+        f"SELECT {OWNER_COLUMNS} FROM submissions WHERE {where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+        [*params, limit, offset],
+    )
+    return [_to_dict(row) for row in rows], total
+
+
+def get(conn, tenant_id: str, submission_id: str) -> dict | None:
+    return _to_dict(
+        conn.execute(
+            f"SELECT {OWNER_COLUMNS} FROM submissions WHERE id = ? AND tenant_id = ?", (submission_id, tenant_id)
+        ).fetchone()
+    )

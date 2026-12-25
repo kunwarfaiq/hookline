@@ -16,6 +16,8 @@ class Settings:
     database_path: str = "hookline.db"
     trust_proxy_headers: bool = False
     session_hours: int = 24
+    max_body_bytes: int = 16_384
+    body_timeout_seconds: float = 10
 
     @classmethod
     def from_env(cls) -> "Settings":

@@ -1,15 +1,13 @@
 """Request bodies. Anything that does not match is turned away with a 422 before any logic runs."""
-import re
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from ..services.spam import HONEYPOT_FIELD
+from ..services.validation import EMAIL
 
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
-
-def _storable(value: str) -> str:
+def storable(value: str) -> str:
     """Refuse text that would fail later: broken unicode and NUL characters."""
     try:
         value.encode("utf-8")
@@ -33,7 +31,7 @@ def _email(value: str) -> str:
 
 
 def text(max_length: int, min_length: int = 0, one_line: bool = True):
-    checks = [AfterValidator(_storable)] + ([AfterValidator(_one_line)] if one_line else [])
+    checks = [AfterValidator(storable)] + ([AfterValidator(_one_line)] if one_line else [])
     rule = StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length)
     return Annotated[(str, rule, *checks)]
 
@@ -45,7 +43,7 @@ class Body(BaseModel):
 class Login(Body):
     email: Annotated[text(254, 3), AfterValidator(_email)]
     # Not stripped or cleaned: a password is kept exactly as typed.
-    password: Annotated[str, Field(min_length=10, max_length=128), AfterValidator(_storable)]
+    password: Annotated[str, Field(min_length=10, max_length=128), AfterValidator(storable)]
 
 
 class Signup(Login):

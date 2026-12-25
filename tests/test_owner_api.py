@@ -1,5 +1,6 @@
 import pytest
 
+from app.services.accounts import hash_password
 from tests.conftest import PASSWORD, SIGNUP_WIDGET, new_owner, new_widget
 
 
@@ -34,6 +35,13 @@ def test_login_logout_and_wrong_password(client):
     wrong_email = client.post("/api/auth/login", json={**good, "email": "nobody@example.com"})
     assert wrong_password.status_code == wrong_email.status_code == 401
     assert wrong_password.json() == wrong_email.json()
+
+
+def test_password_hash_uses_the_full_cost_and_a_new_salt(monkeypatch):
+    monkeypatch.undo()
+    first, second = hash_password(PASSWORD), hash_password(PASSWORD)
+    assert first.startswith("16384$") and first != second
+    assert PASSWORD not in first
 
 
 def test_expired_session_is_rejected(make_app):
