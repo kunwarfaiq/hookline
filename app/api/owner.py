@@ -1,0 +1,53 @@
+"""The owner API: accounts and widget management. Everything but signup and login needs a token."""
+from fastapi import APIRouter, Request
+
+from .deps import TenantId, Token
+from .schemas import Login, Signup, WidgetBody
+
+router = APIRouter(prefix="/api")
+
+
+@router.post("/auth/signup", status_code=201, tags=["account"])
+def signup(body: Signup, request: Request):
+    return request.app.state.accounts.signup(body.name, body.email, body.password)
+
+
+@router.post("/auth/login", tags=["account"])
+def login(body: Login, request: Request):
+    return request.app.state.accounts.login(body.email, body.password)
+
+
+@router.post("/auth/logout", status_code=204, tags=["account"])
+def logout(token: Token, _: TenantId, request: Request):
+    request.app.state.accounts.logout(token)
+
+
+@router.post("/widgets", status_code=201, tags=["widgets"])
+def create_widget(body: WidgetBody, tenant_id: TenantId, request: Request):
+    return request.app.state.widgets.create(tenant_id, body.model_dump())
+
+
+@router.get("/widgets", tags=["widgets"])
+def list_widgets(tenant_id: TenantId, request: Request):
+    return {"widgets": request.app.state.widgets.list(tenant_id)}
+
+
+@router.get("/widgets/{widget_id}", tags=["widgets"])
+def get_widget(widget_id: str, tenant_id: TenantId, request: Request):
+    return request.app.state.widgets.get(tenant_id, widget_id)
+
+
+@router.put("/widgets/{widget_id}", tags=["widgets"])
+def replace_widget(widget_id: str, body: WidgetBody, tenant_id: TenantId, request: Request):
+    return request.app.state.widgets.update(tenant_id, widget_id, body.model_dump())
+
+
+@router.delete("/widgets/{widget_id}", status_code=204, tags=["widgets"])
+def delete_widget(widget_id: str, tenant_id: TenantId, request: Request):
+    """Deletes the widget and every submission it collected."""
+    request.app.state.widgets.delete(tenant_id, widget_id)
+
+
+@router.get("/widgets/{widget_id}/snippet", tags=["widgets"])
+def get_snippet(widget_id: str, tenant_id: TenantId, request: Request):
+    return {"snippet": request.app.state.widgets.get(tenant_id, widget_id)["snippet"]}
