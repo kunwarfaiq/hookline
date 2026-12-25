@@ -1,18 +1,18 @@
-import sqlite3
-
 import pytest
 
+from app.config import Settings
 from app.data import tenants, widgets
-from app.data.db import Database, timestamp
+from app.data.db import IntegrityError, open_database, timestamp
 
 WIDGET = {"type": "signup_form", "title": "T", "description": "", "fields": [], "button_text": "Go", "display": {}}
 
 
 @pytest.fixture
-def db(tmp_path):
-    db = Database(str(tmp_path / "test.db"))
+def db(database):
+    db = open_database(Settings(**database))
     db.migrate()
-    return db
+    yield db
+    db.close()
 
 
 def test_migrations_run_once(db):
@@ -33,7 +33,7 @@ def test_database_refuses_submission_under_the_wrong_tenant(db):
         a = tenants.insert(conn, "A", "a@example.com", "x")
         b = tenants.insert(conn, "B", "b@example.com", "x")
         widget = widgets.insert(conn, a["id"], WIDGET)
-    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+    with pytest.raises(IntegrityError, match="(?i)foreign key"):
         with db.write() as conn:
             conn.execute(
                 "INSERT INTO submissions (id, tenant_id, widget_id, data, data_hash, created_at)"

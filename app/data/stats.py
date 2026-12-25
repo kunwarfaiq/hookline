@@ -32,7 +32,7 @@ def per_widget(conn, tenant_id: str, since: str, widget_id: str | None) -> list[
         " (SELECT count(*) FROM submissions s WHERE s.widget_id = w.id AND s.created_at >= :since) AS submissions,"
         " (SELECT coalesce(sum(count), 0) FROM spam_blocked b WHERE b.widget_id = w.id AND b.day >= :since) AS spam_blocked,"
         " (SELECT max(created_at) FROM submissions s WHERE s.widget_id = w.id) AS last_submission_at"
-        " FROM widgets w WHERE w.tenant_id = :tenant AND (:widget IS NULL OR w.id = :widget)"
+        " FROM widgets w WHERE w.tenant_id = :tenant AND (CAST(:widget AS TEXT) IS NULL OR w.id = :widget)"
         " ORDER BY submissions DESC, w.title",
         {"since": since, "tenant": tenant_id, "widget": widget_id},
     )
@@ -42,6 +42,6 @@ def per_widget(conn, tenant_id: str, since: str, widget_id: str | None) -> list[
 def failed_notifications(conn, tenant_id: str, since: str, widget_id: str | None) -> int:
     where, params = _scope(tenant_id, since, widget_id)
     return conn.execute(
-        f"SELECT count(*) FROM jobs WHERE status = 'dead' AND submission_id IN (SELECT id FROM submissions WHERE {where})",
+        f"SELECT count(*) AS n FROM jobs WHERE status = 'dead' AND submission_id IN (SELECT id FROM submissions WHERE {where})",
         params,
-    ).fetchone()[0]
+    ).fetchone()["n"]

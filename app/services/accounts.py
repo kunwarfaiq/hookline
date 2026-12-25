@@ -5,7 +5,7 @@ import secrets
 
 from ..data import tenants
 from ..data.db import Database, timestamp
-from ..errors import Conflict, Unauthorized
+from ..errors import Conflict, Forbidden, Unauthorized
 
 
 # Slow on purpose, so a stolen database is expensive to crack. The cost is stored inside each
@@ -37,21 +37,24 @@ _DUMMY_HASH = hash_password("nobody")
 
 
 class Accounts:
-    def __init__(self, db: Database, session_hours: int):
+    def __init__(self, db: Database, session_hours: int, signups_open: bool = True):
         self.db = db
+        self.signups_open = signups_open
         self.session_seconds = session_hours * 3600
 
     def signup(self, name: str, email: str, password: str) -> dict:
+        if not self.signups_open:
+            raise Forbidden("New accounts are closed on this server.")
         password_hash = hash_password(password)
         with self.db.write() as conn:
-            if tenants.by_email(conn, email):
+            tenant = tenants.insert(conn, name, email.lower(), password_hash)
+            if tenant is None:
                 raise Conflict("An account with this email already exists.")
-            tenant = tenants.insert(conn, name, email, password_hash)
             return self._start_session(conn, tenant["id"])
 
     def login(self, email: str, password: str) -> dict:
         with self.db.read() as conn:
-            tenant = tenants.by_email(conn, email)
+            tenant = tenants.by_email(conn, email.lower())
         matches = _password_matches(password, tenant["password_hash"] if tenant else _DUMMY_HASH)
         if not (tenant and matches):
             raise Unauthorized("Wrong email or password.")

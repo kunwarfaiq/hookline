@@ -1,17 +1,21 @@
-"""Fill the database with demo data: python -m scripts.seed
+"""Fill the database with demo data.
 
-Safe to run again: it replaces the two demo accounts and touches nothing else.
+    python -m scripts.seed                 replaces the two demo accounts, touches nothing else
+    python -m scripts.seed --if-missing    leaves demo accounts that already exist as they are
 """
+import argparse
 import hashlib
 import json
 import os
 import random
+import sys
 
 from app.config import Settings
 from app.data import submissions, tenants, widgets
-from app.data.db import Database, timestamp
+from app.data.db import open_database, timestamp
 from app.services.accounts import hash_password
 
+PUBLIC_PASSWORD = "change-me-demo-password"
 EMAIL = {"name": "email", "label": "Email", "type": "email", "required": True, "max_length": 254}
 NAME = {"name": "name", "label": "Your name", "type": "text", "required": False, "max_length": 100}
 MESSAGE = {"name": "message", "label": "Message", "type": "textarea", "required": True, "max_length": 2000}
@@ -54,19 +58,30 @@ def add_submissions(conn, owner_id: str, widget_id: str, fields: list[dict], pic
 
 
 def main() -> None:
-    db = Database(Settings.from_env().database_path)
+    parser = argparse.ArgumentParser(description="Fill the database with demo data.")
+    parser.add_argument("--if-missing", action="store_true", help="keep demo accounts that already exist")
+    options = parser.parse_args()
+
+    settings = Settings.from_env()
+    password = os.getenv("DEMO_PASSWORD") or PUBLIC_PASSWORD
+    if settings.database_url and password == PUBLIC_PASSWORD:
+        sys.exit("Set DEMO_PASSWORD to a password of your own first. The default one is public on GitHub.")
+    db = open_database(settings)
     db.migrate()
-    password = os.getenv("DEMO_PASSWORD") or "change-me-demo-password"
     pick = random.Random(7)  # the same demo data every time
     with db.write() as conn:
         for (name, email), demo_widgets in ACCOUNTS.items():
+            if options.if_missing and tenants.by_email(conn, email):
+                print(f"{name}: already there, not changed")
+                continue
             conn.execute("DELETE FROM tenants WHERE email = ?", (email,))
             owner = tenants.insert(conn, name, email, hash_password(password))
             print(f"{name}: log in as {email}")
             for widget_id, values in demo_widgets.items():
                 widgets.insert(conn, owner["id"], values, widget_id)
                 print(f"  {widget_id}: {add_submissions(conn, owner['id'], widget_id, values['fields'], pick)} submissions")
-    print("Password for both: DEMO_PASSWORD from .env, or 'change-me-demo-password' if not set")
+    db.close()
+    print(f"Password for both: DEMO_PASSWORD from .env, or '{PUBLIC_PASSWORD}' if not set")
 
 
 if __name__ == "__main__":

@@ -2,10 +2,11 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 from ..data import jobs, submissions, widgets
-from ..data.db import Database, new_id
+from ..data.db import Database, IntegrityError, new_id
 from ..errors import Conflict, NotFound
 from .geo import GeoLookup
 from .rate_limit import RateLimiter
@@ -20,10 +21,11 @@ class Receipt:
 
 
 class Submissions:
-    def __init__(self, db: Database, geo: GeoLookup, widget_limit: RateLimiter):
+    def __init__(self, db: Database, geo: GeoLookup, widget_limit: RateLimiter, on_stored: Callable[[], None]):
         self.db = db
         self.geo = geo
         self.widget_limit = widget_limit
+        self.on_stored = on_stored
 
     async def submit(
         self,
@@ -44,7 +46,9 @@ class Submissions:
         # attacker could use up the allowance and lock every other visitor out.
         self.widget_limit.check(widget_id)
         location = asdict(await self.geo.locate(ip))
-        return await asyncio.to_thread(self._store, widget, data, location, origin, idempotency_key)
+        receipt = await asyncio.to_thread(self._store, widget, data, location, origin, idempotency_key)
+        self.on_stored()
+        return receipt
 
     def _widget(self, widget_id: str) -> dict:
         with self.db.read() as conn:
@@ -54,23 +58,29 @@ class Submissions:
         return widget
 
     def _count_spam(self, widget_id: str) -> None:
-        with self.db.write() as conn:
-            submissions.count_spam(conn, widget_id)
+        try:
+            with self.db.write() as conn:
+                submissions.count_spam(conn, widget_id)
+        except IntegrityError:
+            pass  # the widget was deleted a moment ago, so there is nothing left to count for
 
     def _store(self, widget: dict, data: dict, location: dict, origin: str | None, key: str | None) -> Receipt:
         data_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
-        # write() holds the only write lock, so two retries arriving together cannot both insert.
-        with self.db.write() as conn:
-            if widgets.public(conn, widget["id"]) is None:
-                raise NotFound("Widget not found.")  # deleted while we were looking up the location
-            earlier = submissions.by_idempotency_key(conn, widget["id"], key) if key else None
-            if earlier:
-                if earlier["data_hash"] != data_hash:
-                    raise Conflict("This Idempotency-Key was already used for a different submission.")
-                return Receipt(earlier["id"], replayed=True)
-            stored = submissions.insert(conn, widget, data, data_hash, location, origin, key)
-            jobs.add(conn, stored["id"])
-        return Receipt(stored["id"])
+        earlier = None
+        try:
+            with self.db.write() as conn:
+                stored = submissions.insert(conn, widget, data, data_hash, location, origin, key)
+                if stored:
+                    jobs.add(conn, stored["id"])
+                    return Receipt(stored["id"])
+                earlier = submissions.by_idempotency_key(conn, widget["id"], key)
+        except IntegrityError:
+            pass  # the widget was deleted while we were looking up the location
+        if earlier is None:
+            raise NotFound("Widget not found.")
+        if earlier["data_hash"] != data_hash:
+            raise Conflict("This Idempotency-Key was already used for a different submission.")
+        return Receipt(earlier["id"], replayed=True)
 
     def list(self, tenant_id: str, widget_id: str | None, limit: int, offset: int) -> dict:
         with self.db.read() as conn:

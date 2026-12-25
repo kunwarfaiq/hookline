@@ -1,80 +1,65 @@
-"""SQLite access: one short-lived connection per operation, plus the migration runner."""
+"""What every database module shares, and the choice between SQLite and PostgreSQL.
+
+The SQL in this folder runs on both. SQLite needs no setup and is the default. PostgreSQL is used
+when DATABASE_URL is set, for hosts that wipe local files on every restart.
+"""
 import secrets
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 MIGRATIONS = Path(__file__).parent / "migrations"
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+class IntegrityError(Exception):
+    """The database refused a row that breaks its rules, such as one for a deleted widget."""
+
+
+class Database:
+    """Both kinds offer the same four things."""
+
+    def read(self):
+        """`with db.read() as conn:` for queries that change nothing."""
+        raise NotImplementedError
+
+    def write(self):
+        """`with db.write() as conn:` is one transaction: all of it is saved, or none of it."""
+        raise NotImplementedError
+
+    def migrate(self) -> list[str]:
+        """Apply every migration file that has not run yet, in name order."""
+        raise NotImplementedError
+
+    def close(self) -> None:
+        pass
+
+
+def open_database(settings) -> Database:
+    if settings.database_url:
+        from .postgres import PostgresDatabase
+
+        return PostgresDatabase(settings.database_url)
+    from .sqlite import SqliteDatabase
+
+    return SqliteDatabase(settings.database_path)
+
+
+def pending_migrations(conn, folder: Path) -> list[Path]:
+    conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+    done = {row["name"] for row in conn.execute("SELECT name FROM schema_migrations")}
+    return [file for file in sorted(folder.glob("*.sql")) if file.name not in done]
 
 
 def timestamp(offset_seconds: float = 0) -> str:
     """UTC time as fixed-width text, so comparing two strings compares the times."""
     moment = datetime.now(timezone.utc) + timedelta(seconds=offset_seconds)
-    return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return moment.strftime(TIME_FORMAT)
+
+
+def seconds_until(moment: str) -> float:
+    due = datetime.strptime(moment, TIME_FORMAT).replace(tzinfo=timezone.utc)
+    return max(0.0, (due - datetime.now(timezone.utc)).total_seconds())
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(8)}"
-
-
-class Database:
-    def __init__(self, path: str):
-        self.path = path
-
-    def _open(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=5, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
-
-    @contextmanager
-    def read(self):
-        conn = self._open()
-        try:
-            yield conn
-        finally:
-            conn.close()
-
-    @contextmanager
-    def write(self):
-        """One transaction: everything inside is saved together, or not at all."""
-        conn = self._open()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                yield conn
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-            conn.execute("COMMIT")
-        finally:
-            conn.close()
-
-    def migrate(self) -> list[str]:
-        """Apply every migrations/*.sql file that has not run yet, in name order."""
-        applied = []
-        conn = self._open()
-        try:
-            # WAL lets the dashboard read while submissions are being written.
-            conn.execute("PRAGMA journal_mode = WAL")
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
-            )
-            done = {row["name"] for row in conn.execute("SELECT name FROM schema_migrations")}
-            for file in sorted(MIGRATIONS.glob("*.sql")):
-                if file.name in done:
-                    continue
-                try:
-                    conn.executescript(
-                        f"BEGIN;\n{file.read_text(encoding='utf-8')}\n"
-                        f"INSERT INTO schema_migrations VALUES ('{file.name}', '{timestamp()}');\nCOMMIT;"
-                    )
-                except sqlite3.Error:
-                    if conn.in_transaction:
-                        conn.execute("ROLLBACK")
-                    raise
-                applied.append(file.name)
-        finally:
-            conn.close()
-        return applied

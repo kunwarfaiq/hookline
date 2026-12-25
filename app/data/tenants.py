@@ -2,14 +2,15 @@
 from .db import new_id, timestamp
 
 
-def insert(conn, name: str, email: str, password_hash: str) -> dict:
+def insert(conn, name: str, email: str, password_hash: str) -> dict | None:
+    """Returns None if the email is already taken."""
     tenant = {"id": new_id("ten"), "name": name, "email": email, "created_at": timestamp()}
-    conn.execute(
+    added = conn.execute(
         "INSERT INTO tenants (id, name, email, password_hash, created_at)"
-        " VALUES (:id, :name, :email, :password_hash, :created_at)",
+        " VALUES (:id, :name, :email, :password_hash, :created_at) ON CONFLICT DO NOTHING",
         {**tenant, "password_hash": password_hash},
     )
-    return tenant
+    return tenant if added.rowcount else None
 
 
 def by_email(conn, email: str):

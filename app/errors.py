@@ -17,6 +17,10 @@ class Unauthorized(AppError):
     code = "unauthorized"
 
 
+class Forbidden(AppError):
+    code = "forbidden"
+
+
 class Conflict(AppError):
     code = "conflict"
 

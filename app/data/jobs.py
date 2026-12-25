@@ -11,9 +11,13 @@ def add(conn, submission_id: str) -> None:
 
 
 def claim(conn) -> dict | None:
-    """Take the oldest due job, so nothing else can, and return everything needed to send it."""
+    """Take the oldest due job and return everything needed to send it.
+
+    The status is checked twice on purpose. If two copies of the app reach for the same job, the
+    second one waits for the first, sees it is no longer pending, and leaves with nothing.
+    """
     taken = conn.execute(
-        "UPDATE jobs SET status = 'running', attempts = attempts + 1 WHERE id = ("
+        "UPDATE jobs SET status = 'running', attempts = attempts + 1 WHERE status = 'pending' AND id = ("
         " SELECT id FROM jobs WHERE status = 'pending' AND run_at <= ? ORDER BY run_at LIMIT 1) RETURNING id",
         (timestamp(),),
     ).fetchall()
@@ -28,6 +32,10 @@ def claim(conn) -> dict | None:
         ).fetchone()
     )
     return {**job, "data": json.loads(job["data"]), "fields": json.loads(job["fields"])}
+
+
+def next_due(conn) -> str | None:
+    return conn.execute("SELECT min(run_at) AS run_at FROM jobs WHERE status = 'pending'").fetchone()["run_at"]
 
 
 def finish(conn, job_id: int) -> None:

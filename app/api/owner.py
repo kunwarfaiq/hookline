@@ -3,10 +3,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from .deps import TenantId, Token, limit_logins
+from .deps import SubmissionId, TenantId, Token, WidgetId, limit_logins
 from .schemas import Login, Signup, WidgetBody
 
 router = APIRouter(prefix="/api")
+
+WidgetFilter = Annotated[str | None, Query(pattern="^[a-z0-9_]{1,60}$")]
 
 
 @router.post("/auth/signup", status_code=201, tags=["account"], dependencies=[Depends(limit_logins)])
@@ -35,23 +37,23 @@ def list_widgets(tenant_id: TenantId, request: Request):
 
 
 @router.get("/widgets/{widget_id}", tags=["widgets"])
-def get_widget(widget_id: str, tenant_id: TenantId, request: Request):
+def get_widget(widget_id: WidgetId, tenant_id: TenantId, request: Request):
     return request.app.state.widgets.get(tenant_id, widget_id)
 
 
 @router.put("/widgets/{widget_id}", tags=["widgets"])
-def replace_widget(widget_id: str, body: WidgetBody, tenant_id: TenantId, request: Request):
+def replace_widget(widget_id: WidgetId, body: WidgetBody, tenant_id: TenantId, request: Request):
     return request.app.state.widgets.update(tenant_id, widget_id, body.model_dump())
 
 
 @router.delete("/widgets/{widget_id}", status_code=204, tags=["widgets"])
-def delete_widget(widget_id: str, tenant_id: TenantId, request: Request):
+def delete_widget(widget_id: WidgetId, tenant_id: TenantId, request: Request):
     """Deletes the widget and every submission it collected."""
     request.app.state.widgets.delete(tenant_id, widget_id)
 
 
 @router.get("/widgets/{widget_id}/snippet", tags=["widgets"])
-def get_snippet(widget_id: str, tenant_id: TenantId, request: Request):
+def get_snippet(widget_id: WidgetId, tenant_id: TenantId, request: Request):
     return {"snippet": request.app.state.widgets.get(tenant_id, widget_id)["snippet"]}
 
 
@@ -59,7 +61,7 @@ def get_snippet(widget_id: str, tenant_id: TenantId, request: Request):
 def list_submissions(
     tenant_id: TenantId,
     request: Request,
-    widget_id: str | None = None,
+    widget_id: WidgetFilter = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ):
@@ -68,7 +70,7 @@ def list_submissions(
 
 
 @router.get("/submissions/{submission_id}", tags=["submissions"])
-def get_submission(submission_id: str, tenant_id: TenantId, request: Request):
+def get_submission(submission_id: SubmissionId, tenant_id: TenantId, request: Request):
     return request.app.state.submissions.get(tenant_id, submission_id)
 
 
@@ -77,7 +79,7 @@ def get_stats(
     tenant_id: TenantId,
     request: Request,
     days: Annotated[int, Query(ge=1, le=365)] = 30,
-    widget_id: str | None = None,
+    widget_id: WidgetFilter = None,
 ):
     """Submissions per day, per widget and per country, plus spam blocked and failed emails."""
     return request.app.state.stats.summary(tenant_id, days, widget_id)

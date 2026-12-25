@@ -7,7 +7,7 @@ import asyncio
 import logging
 
 from ..data import jobs
-from ..data.db import Database
+from ..data.db import Database, seconds_until
 from .email import SendEmail
 
 log = logging.getLogger("hookline.notifications")
@@ -19,6 +19,11 @@ class Notifications:
         self.send = send
         self.max_attempts = max_attempts
         self.retry_seconds = retry_seconds
+        self._new_job = asyncio.Event()
+
+    def wake(self) -> None:
+        """Called after each new submission."""
+        self._new_job.set()
 
     def run_next(self) -> bool:
         """Send one waiting notification. Returns False when there is nothing to do."""
@@ -54,19 +59,35 @@ class Notifications:
         answers = [f"{labels.get(name, name)}: {value}" for name, value in job["data"].items()]
         return "\n".join([*answers, "", f"Submission {job['submission_id']}"])
 
-    async def run_forever(self, idle_seconds: float = 0.5) -> None:
+    async def run_forever(self) -> None:
+        """Works through the queue, then sleeps until a retry is due or a new submission arrives.
+
+        It does not keep asking the database for work, because that would stop a free database
+        from ever going to sleep and use up its monthly hours.
+        """
         released = False
         while True:
+            self._new_job.clear()
             try:
                 if not released:
                     await asyncio.to_thread(self._release_interrupted)
                     released = True
-                busy = await asyncio.to_thread(self.run_next)
+                while await asyncio.to_thread(self.run_next):
+                    pass
+                pause = await asyncio.to_thread(self._seconds_to_next)
             except Exception:  # a locked database, for example, must not end the worker for good
                 log.exception("notification worker hit an unexpected error")
-                busy = False
-            if not busy:
-                await asyncio.sleep(idle_seconds)
+                pause = 5
+            try:
+                await asyncio.wait_for(self._new_job.wait(), pause)
+            except TimeoutError:
+                pass
+
+    def _seconds_to_next(self) -> float | None:
+        """None means nothing is waiting."""
+        with self.db.read() as conn:
+            due = jobs.next_due(conn)
+        return seconds_until(due) if due else None
 
     def _release_interrupted(self) -> None:
         with self.db.write() as conn:

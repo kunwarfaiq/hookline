@@ -10,7 +10,7 @@ from pydantic import AfterValidator, Field
 
 from ..errors import NotFound
 from ..services.rate_limit import ip_key
-from .deps import client_ip
+from .deps import WidgetId, client_ip
 from .errors import error_response
 from .schemas import Body, storable
 
@@ -57,7 +57,7 @@ async def bundle(name: str, request: Request):
 
 @router.head("/widgets/{widget_id}/config", include_in_schema=False)
 @router.get("/widgets/{widget_id}/config", tags=["public"])
-def widget_config(widget_id: str, request: Request):
+def widget_config(widget_id: WidgetId, request: Request):
     config = request.app.state.widgets.public_config(widget_id)
     body = json.dumps(config, separators=(",", ":"), ensure_ascii=False).encode()
     return cached(request, body, "application/json", CONFIG_CACHE)

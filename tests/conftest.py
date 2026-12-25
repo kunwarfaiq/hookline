@@ -1,9 +1,12 @@
+import os
+import uuid
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.data.db import Database
+from app.data.sqlite import SqliteDatabase
 from app.main import create_app
 from app.services import accounts
 
@@ -30,24 +33,45 @@ def cheap_password_hashes(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_waiting_for_the_disk(monkeypatch):
     """Skip the flush after every write. It only matters if the computer loses power mid-test."""
-    normal_open = Database._open
+    normal_open = SqliteDatabase._open
 
     def quick_open(self):
         conn = normal_open(self)
         conn.execute("PRAGMA synchronous = OFF")
         return conn
 
-    monkeypatch.setattr(Database, "_open", quick_open)
+    monkeypatch.setattr(SqliteDatabase, "_open", quick_open)
 
 
 @pytest.fixture
-def make_app(tmp_path):
+def database(tmp_path):
+    """Settings for an empty database: a SQLite file, or a new schema in TEST_DATABASE_URL."""
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        yield {"database_path": str(tmp_path / "test.db")}
+        return
+    import psycopg
+
+    schema = f"test_{uuid.uuid4().hex}"
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f"CREATE SCHEMA {schema}")
+        yield {"database_url": f"{url}{'&' if '?' in url else '?'}options=-csearch_path%3D{schema}"}
+        conn.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+@pytest.fixture
+def make_app(database):
+    apps = []
+
     def make(geo=lambda request: httpx.Response(503), **settings):
         """`geo` answers the geo lookups, so no test ever touches the network."""
-        settings = Settings(database_path=str(tmp_path / "test.db"), **settings)
-        return create_app(settings, geo_transport=httpx.MockTransport(geo))
+        settings = Settings(**database, **settings)
+        apps.append(create_app(settings, geo_transport=httpx.MockTransport(geo)))
+        return apps[-1]
 
-    return make
+    yield make
+    for app in apps:
+        app.state.db.close()
 
 
 @pytest.fixture

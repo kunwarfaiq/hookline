@@ -13,6 +13,7 @@ log = logging.getLogger("hookline")
 
 STATUS = {
     errors.Unauthorized: 401,
+    errors.Forbidden: 403,
     errors.NotFound: 404,
     errors.Conflict: 409,
     errors.Invalid: 422,

@@ -9,7 +9,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from .api import dashboard, errors, owner, public
 from .api.middleware import BodyLimit, PublicCors
 from .config import Settings
-from .data.db import Database
+from .data.db import open_database
 from .services import email
 from .services.accounts import Accounts
 from .services.delivery import WidgetScripts
@@ -38,7 +38,7 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     settings = settings or Settings.from_env()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    db = Database(settings.database_path)
+    db = open_database(settings)
     db.migrate()
 
     geo = GeoLookup(
@@ -65,7 +65,7 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     app = FastAPI(title="Hookline", description="Embeddable widgets and lead capture.", lifespan=lifespan)
     app.state.settings = settings
     app.state.db = db
-    app.state.accounts = Accounts(db, settings.session_hours)
+    app.state.accounts = Accounts(db, settings.session_hours, settings.signups_open)
     app.state.notifications = notifications
     app.state.scripts = WidgetScripts()
     app.state.widgets = Widgets(db, settings.public_base_url)
@@ -73,7 +73,7 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     app.state.login_limit = RateLimiter(settings.login_burst, settings.login_per_second)
     app.state.visitor_limit = RateLimiter(settings.ip_burst, settings.ip_per_second)
     app.state.submissions = Submissions(
-        db, geo, RateLimiter(settings.widget_burst, settings.widget_per_second)
+        db, geo, RateLimiter(settings.widget_burst, settings.widget_per_second), on_stored=notifications.wake
     )
 
     errors.install(app)

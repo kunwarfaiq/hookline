@@ -1,6 +1,6 @@
 """Settings, read from environment variables (and .env in development)."""
 import os
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,7 +14,9 @@ class Settings:
     port: int = 8000
     public_base_url: str = "http://localhost:8000"
     database_path: str = "hookline.db"
-    trust_proxy_headers: bool = False
+    database_url: str = field(default="", repr=False)  # PostgreSQL. Empty means SQLite
+    client_ip_header: str = ""
+    signups_open: bool = True
     session_hours: int = 24
     max_body_bytes: int = 16_384
     body_timeout_seconds: float = 10
@@ -34,21 +36,21 @@ class Settings:
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_username: str = ""
-    smtp_password: str = ""
+    smtp_password: str = field(default="", repr=False)
     notify_max_attempts: int = 5
     notify_retry_seconds: float = 2
 
     @classmethod
     def from_env(cls) -> "Settings":
-        """Each field is read from the variable with the same name in capitals."""
+        """Each setting is read from the variable with the same name in capitals."""
         load_dotenv(ROOT / ".env")
         values = {}
-        for field in fields(cls):
-            raw = os.getenv(field.name.upper(), "").strip()
+        for setting in fields(cls):
+            raw = os.getenv(setting.name.upper(), "").strip()
             if not raw:
                 continue
-            if field.type is bool:
-                values[field.name] = raw.lower() in ("1", "true", "yes", "on")
+            if setting.type is bool:
+                values[setting.name] = raw.lower() in ("1", "true", "yes", "on")
             else:
-                values[field.name] = field.type(raw)
+                values[setting.name] = setting.type(raw)
         return cls(**values)

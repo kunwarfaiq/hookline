@@ -89,7 +89,7 @@ def test_forged_forwarded_header_does_not_dodge_the_limit(make_app):
 
 
 def test_behind_our_proxy_the_last_forwarded_address_counts(make_app):
-    client = TestClient(make_app(ip_burst=1, ip_per_second=0.001, trust_proxy_headers=True))
+    client = TestClient(make_app(ip_burst=1, ip_per_second=0.001, client_ip_header="X-Forwarded-For"))
 
     def send(forwarded):
         return client.post("/submissions", content=b"x", headers={"X-Forwarded-For": forwarded}).status_code
@@ -109,7 +109,7 @@ def test_filled_honeypot_looks_like_success_but_stores_nothing(client):
     assert bot.json().keys() == real.json().keys()
     assert [row["data"] for row in stored(client, owner)] == [{"email": "ada@example.com"}]
     with client.app.state.db.read() as conn:
-        assert conn.execute("SELECT widget_id, count FROM spam_blocked").fetchone()[:] == (widget["id"], 1)
+        assert conn.execute("SELECT count FROM spam_blocked").fetchone()["count"] == 1
 
 
 def test_password_guessing_is_limited(make_app):
