@@ -12,20 +12,31 @@ def _to_dict(row) -> dict | None:
     return submission
 
 
-def insert(conn, widget: dict, data: dict, data_hash: str, origin: str | None, idempotency_key: str | None) -> dict:
+def insert(
+    conn,
+    widget: dict,
+    data: dict,
+    data_hash: str,
+    location: dict,
+    origin: str | None = None,
+    idempotency_key: str | None = None,
+) -> dict:
+    """`location` holds country, country_code, city and geo_provider. Any of them may be None."""
     submission = {
         "id": new_id("sub"),
         "tenant_id": widget["tenant_id"],
         "widget_id": widget["id"],
         "data": data,
         "data_hash": data_hash,
+        **location,
         "origin": origin,
         "idempotency_key": idempotency_key,
         "created_at": timestamp(),
     }
     conn.execute(
-        "INSERT INTO submissions (id, tenant_id, widget_id, data, data_hash, origin, idempotency_key, created_at)"
-        " VALUES (:id, :tenant_id, :widget_id, :data, :data_hash, :origin, :idempotency_key, :created_at)",
+        "INSERT INTO submissions (id, tenant_id, widget_id, data, data_hash, country, country_code, city,"
+        " geo_provider, origin, idempotency_key, created_at) VALUES (:id, :tenant_id, :widget_id, :data,"
+        " :data_hash, :country, :country_code, :city, :geo_provider, :origin, :idempotency_key, :created_at)",
         {**submission, "data": json.dumps(data)},
     )
     return submission

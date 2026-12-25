@@ -37,7 +37,8 @@ class SubmissionHeaders(Body):
 async def submit(request: Request):
     """Store one form submission. Send an `Idempotency-Key` header to make retries safe."""
     # First, so that a flood of junk costs almost nothing to turn away.
-    request.app.state.visitor_limit.check(ip_key(client_ip(request)))
+    ip = client_ip(request)
+    request.app.state.visitor_limit.check(ip_key(ip))
 
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return error_response(415, "unsupported_media_type", "Send the submission as application/json.")
@@ -51,6 +52,7 @@ async def submit(request: Request):
     receipt = await request.app.state.submissions.submit(
         body.widget_id,
         body.fields,
+        ip,
         origin=request.headers.get("origin", "")[:200] or None,
         idempotency_key=headers.idempotency_key,
     )

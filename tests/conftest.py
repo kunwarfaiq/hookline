@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -27,8 +28,10 @@ def cheap_password_hashes(monkeypatch):
 
 @pytest.fixture
 def make_app(tmp_path):
-    def make(**settings):
-        return create_app(Settings(database_path=str(tmp_path / "test.db"), **settings))
+    def make(geo=lambda request: httpx.Response(503), **settings):
+        """`geo` answers the geo lookups, so no test ever touches the network."""
+        settings = Settings(database_path=str(tmp_path / "test.db"), **settings)
+        return create_app(settings, geo_transport=httpx.MockTransport(geo))
 
     return make
 

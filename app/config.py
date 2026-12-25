@@ -25,6 +25,10 @@ class Settings:
     widget_per_second: float = 5
     login_burst: int = 10
     login_per_second: float = 0.1
+    geo_provider_a_url: str = "http://ip-api.com/json/{ip}?fields=status,message,country,countryCode,city"
+    geo_provider_b_url: str = "https://ipapi.co/{ip}/json/"
+    geo_timeout_seconds: float = 1.5
+    geo_local_test_ip: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":

@@ -2,11 +2,12 @@
 import asyncio
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from ..data import submissions, widgets
 from ..data.db import Database, new_id
 from ..errors import Conflict, NotFound
+from .geo import GeoLookup
 from .rate_limit import RateLimiter
 from .spam import HONEYPOT_FIELD, is_spam
 from .validation import clean_answers
@@ -19,12 +20,18 @@ class Receipt:
 
 
 class Submissions:
-    def __init__(self, db: Database, widget_limit: RateLimiter):
+    def __init__(self, db: Database, geo: GeoLookup, widget_limit: RateLimiter):
         self.db = db
+        self.geo = geo
         self.widget_limit = widget_limit
 
     async def submit(
-        self, widget_id: str, answers: dict[str, str], origin: str | None = None, idempotency_key: str | None = None
+        self,
+        widget_id: str,
+        answers: dict[str, str],
+        ip: str,
+        origin: str | None = None,
+        idempotency_key: str | None = None,
     ) -> Receipt:
         # Database calls block, so they run in a thread and never hold up other visitors.
         widget = await asyncio.to_thread(self._widget, widget_id)
@@ -36,7 +43,8 @@ class Submissions:
         # Only real, valid submissions count against the widget. If rejected ones did too, a single
         # attacker could use up the allowance and lock every other visitor out.
         self.widget_limit.check(widget_id)
-        return await asyncio.to_thread(self._store, widget, data, origin, idempotency_key)
+        location = asdict(await self.geo.locate(ip))
+        return await asyncio.to_thread(self._store, widget, data, location, origin, idempotency_key)
 
     def _widget(self, widget_id: str) -> dict:
         with self.db.read() as conn:
@@ -49,7 +57,7 @@ class Submissions:
         with self.db.write() as conn:
             submissions.count_spam(conn, widget_id)
 
-    def _store(self, widget: dict, data: dict, origin: str | None, key: str | None) -> Receipt:
+    def _store(self, widget: dict, data: dict, location: dict, origin: str | None, key: str | None) -> Receipt:
         data_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         # write() holds the only write lock, so two retries arriving together cannot both insert.
         with self.db.write() as conn:
@@ -58,7 +66,7 @@ class Submissions:
                 if earlier["data_hash"] != data_hash:
                     raise Conflict("This Idempotency-Key was already used for a different submission.")
                 return Receipt(earlier["id"], replayed=True)
-            stored = submissions.insert(conn, widget, data, data_hash, origin, key)
+            stored = submissions.insert(conn, widget, data, data_hash, location, origin, key)
         return Receipt(stored["id"])
 
     def list(self, tenant_id: str, widget_id: str | None, limit: int, offset: int) -> dict:
