@@ -1,0 +1,42 @@
+# Puts Hookline online for free. In Render choose New > Blueprint, pick this repository, and paste
+# the database address when asked. Step by step: docs/DEPLOY.md
+services:
+  - type: web
+    name: hookline
+    runtime: python
+    plan: free
+    region: frankfurt # pick the same region for the database, or every query crosses the world
+    autoDeployTrigger: checksPass # only versions that passed CI go online
+    buildCommand: pip install -r requirements.txt
+    startCommand: export PUBLIC_BASE_URL="$RENDER_EXTERNAL_URL" && python -m scripts.seed --if-missing && exec python run.py --api-only
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL # asked for once, never stored in this file
+        sync: false
+      - key: DEMO_PASSWORD # made up by Render, shown under Environment
+        generateValue: true
+      - key: SIGNUPS_OPEN
+        value: "false"
+      # Render sits behind Cloudflare, which always sets this header itself. The first entry of
+      # X-Forwarded-For would not do: Render keeps whatever the visitor already put there.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+
+  # The pretend customer's website, on its own address, so it really is another origin.
+  - type: web
+    name: rosewood-bakery
+    runtime: static
+    buildCommand: mkdir -p public && sed "s|http://localhost:8000|$HOOKLINE_URL|g" customer-site/index.html > public/index.html
+    staticPublishPath: ./public
+    envVars:
+      - key: HOOKLINE_URL
+        fromService:
+          type: web
+          name: hookline
+          envVarKey: RENDER_EXTERNAL_URL

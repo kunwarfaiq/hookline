@@ -7,6 +7,15 @@ jobs:
     strategy:
       matrix:
         python: ["3.11", "3.13"]
+        database: [sqlite, postgres]
+    services: &postgres
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci-only }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    env:
+      TEST_DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgresql://postgres:ci-only@localhost:5432/postgres' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,7 +26,14 @@ jobs:
   # Follows the README on a clean machine, then runs the brief's acceptance probes.
   probes:
     runs-on: ubuntu-latest
-    env: { NOTIFY_RETRY_SECONDS: "0.2" }
+    strategy:
+      matrix:
+        database: [sqlite, postgres]
+    services: *postgres
+    env:
+      NOTIFY_RETRY_SECONDS: "0.2"
+      DEMO_PASSWORD: only-used-in-ci
+      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgresql://postgres:ci-only@localhost:5432/postgres' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,3 +46,31 @@ jobs:
           python -m scripts.probe
       - if: always()
         run: grep -E "ALERT|Traceback" server.log | head -5
+
+  # Starts the app with the same command and variables as Render, taken from render.yaml.
+  online:
+    runs-on: ubuntu-latest
+    services: *postgres
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
+      DEMO_PASSWORD: only-used-in-ci
+      RENDER_EXTERNAL_URL: https://hookline.example
+      WEB_CONCURRENCY: "4"
+      HOST: 0.0.0.0
+      PORT: "10000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: |
+          sed -n 's/^    startCommand: //p' render.yaml > start.sh
+          bash start.sh > server.log 2>&1 &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -sf http://127.0.0.1:10000/health
+          curl -sf http://127.0.0.1:10000/widgets/wgt_demo_signup/config
+      - run: |
+          HOOKLINE_URL=https://hookline.example bash -c "$(sed -n 's/^    buildCommand: mkdir/mkdir/p' render.yaml)"
+          grep "https://hookline.example/widget.js" public/index.html
+          ! grep localhost public/index.html
+      - if: failure()
+        run: cat server.log
