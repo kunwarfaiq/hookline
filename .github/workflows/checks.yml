@@ -1,0 +1,32 @@
+name: checks
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  # Follows the README on a clean machine, then runs the brief's acceptance probes.
+  probes:
+    runs-on: ubuntu-latest
+    env: { NOTIFY_RETRY_SECONDS: "0.2" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m scripts.seed
+      - run: |
+          python run.py --mock-geo --fail-email > server.log 2>&1 &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -sf http://127.0.0.1:8000/health
+          python -m scripts.probe
+      - if: always()
+        run: grep -E "ALERT|Traceback" server.log | head -5
