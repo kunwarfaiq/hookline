@@ -18,6 +18,13 @@ class Settings:
     session_hours: int = 24
     max_body_bytes: int = 16_384
     body_timeout_seconds: float = 10
+    # Rate limits: how many at once, and how many more are earned per second.
+    ip_burst: int = 10
+    ip_per_second: float = 1
+    widget_burst: int = 100
+    widget_per_second: float = 5
+    login_burst: int = 10
+    login_per_second: float = 0.1
 
     @classmethod
     def from_env(cls) -> "Settings":

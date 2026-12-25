@@ -6,6 +6,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, Field
 
+from ..services.rate_limit import ip_key
+from .deps import client_ip
 from .errors import error_response
 from .schemas import Body, storable
 
@@ -34,6 +36,9 @@ class SubmissionHeaders(Body):
 )
 async def submit(request: Request):
     """Store one form submission. Send an `Idempotency-Key` header to make retries safe."""
+    # First, so that a flood of junk costs almost nothing to turn away.
+    request.app.state.visitor_limit.check(ip_key(client_ip(request)))
+
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return error_response(415, "unsupported_media_type", "Send the submission as application/json.")
     try:

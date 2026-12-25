@@ -8,6 +8,7 @@ from .api.middleware import BodyLimit, PublicCors
 from .config import Settings
 from .data.db import Database
 from .services.accounts import Accounts
+from .services.rate_limit import RateLimiter
 from .services.submissions import Submissions
 from .services.widgets import Widgets
 
@@ -24,7 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = db
     app.state.accounts = Accounts(db, settings.session_hours)
     app.state.widgets = Widgets(db, settings.public_base_url)
-    app.state.submissions = Submissions(db)
+    app.state.login_limit = RateLimiter(settings.login_burst, settings.login_per_second)
+    app.state.visitor_limit = RateLimiter(settings.ip_burst, settings.ip_per_second)
+    app.state.submissions = Submissions(db, RateLimiter(settings.widget_burst, settings.widget_per_second))
 
     errors.install(app)
     # The last one added runs first: CORS, then the size limit, then the crash handler, then the routes.

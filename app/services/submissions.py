@@ -5,8 +5,10 @@ import json
 from dataclasses import dataclass
 
 from ..data import submissions, widgets
-from ..data.db import Database
+from ..data.db import Database, new_id
 from ..errors import Conflict, NotFound
+from .rate_limit import RateLimiter
+from .spam import HONEYPOT_FIELD, is_spam
 from .validation import clean_answers
 
 
@@ -17,15 +19,23 @@ class Receipt:
 
 
 class Submissions:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, widget_limit: RateLimiter):
         self.db = db
+        self.widget_limit = widget_limit
 
     async def submit(
         self, widget_id: str, answers: dict[str, str], origin: str | None = None, idempotency_key: str | None = None
     ) -> Receipt:
         # Database calls block, so they run in a thread and never hold up other visitors.
         widget = await asyncio.to_thread(self._widget, widget_id)
-        data = clean_answers(widget["fields"], answers)
+        if is_spam(answers):
+            await asyncio.to_thread(self._count_spam, widget_id)
+            # Looks exactly like a success, so the bot has no reason to try something else.
+            return Receipt(new_id("sub"))
+        data = clean_answers(widget["fields"], {k: v for k, v in answers.items() if k != HONEYPOT_FIELD})
+        # Only real, valid submissions count against the widget. If rejected ones did too, a single
+        # attacker could use up the allowance and lock every other visitor out.
+        self.widget_limit.check(widget_id)
         return await asyncio.to_thread(self._store, widget, data, origin, idempotency_key)
 
     def _widget(self, widget_id: str) -> dict:
@@ -34,6 +44,10 @@ class Submissions:
         if widget is None:
             raise NotFound("Widget not found.")
         return widget
+
+    def _count_spam(self, widget_id: str) -> None:
+        with self.db.write() as conn:
+            submissions.count_spam(conn, widget_id)
 
     def _store(self, widget: dict, data: dict, origin: str | None, key: str | None) -> Receipt:
         data_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()

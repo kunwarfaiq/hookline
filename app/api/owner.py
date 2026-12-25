@@ -1,20 +1,20 @@
 """The owner API: accounts, widgets, submissions. Everything but signup and login needs a token."""
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
-from .deps import TenantId, Token
+from .deps import TenantId, Token, limit_logins
 from .schemas import Login, Signup, WidgetBody
 
 router = APIRouter(prefix="/api")
 
 
-@router.post("/auth/signup", status_code=201, tags=["account"])
+@router.post("/auth/signup", status_code=201, tags=["account"], dependencies=[Depends(limit_logins)])
 def signup(body: Signup, request: Request):
     return request.app.state.accounts.signup(body.name, body.email, body.password)
 
 
-@router.post("/auth/login", tags=["account"])
+@router.post("/auth/login", tags=["account"], dependencies=[Depends(limit_logins)])
 def login(body: Login, request: Request):
     return request.app.state.accounts.login(body.email, body.password)
 

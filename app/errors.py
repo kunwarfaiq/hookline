@@ -21,6 +21,14 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class RateLimited(AppError):
+    code = "rate_limited"
+
+    def __init__(self, retry_after: int):
+        super().__init__("Too many requests. Please wait a moment and try again.")
+        self.retry_after = retry_after
+
+
 class Invalid(AppError):
     """Input that has the right shape but breaks a rule. `fields` maps field name to message."""
 

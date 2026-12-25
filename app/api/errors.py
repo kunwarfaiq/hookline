@@ -11,7 +11,13 @@ from .. import errors
 
 log = logging.getLogger("hookline")
 
-STATUS = {errors.Unauthorized: 401, errors.NotFound: 404, errors.Conflict: 409, errors.Invalid: 422}
+STATUS = {
+    errors.Unauthorized: 401,
+    errors.NotFound: 404,
+    errors.Conflict: 409,
+    errors.Invalid: 422,
+    errors.RateLimited: 429,
+}
 HTTP_CODES = {404: "not_found", 405: "method_not_allowed"}
 
 
@@ -23,7 +29,11 @@ def error_response(status: int, code: str, message: str, fields: dict | None = N
 
 
 def _app_error(_: Request, exc: errors.AppError):
-    headers = {"WWW-Authenticate": "Bearer"} if isinstance(exc, errors.Unauthorized) else None
+    headers = None
+    if isinstance(exc, errors.Unauthorized):
+        headers = {"WWW-Authenticate": "Bearer"}
+    elif isinstance(exc, errors.RateLimited):
+        headers = {"Retry-After": str(exc.retry_after)}
     return error_response(STATUS[type(exc)], exc.code, exc.message, getattr(exc, "fields", None), headers)
 
 

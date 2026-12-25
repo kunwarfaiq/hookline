@@ -39,6 +39,15 @@ def by_idempotency_key(conn, widget_id: str, key: str) -> dict | None:
     )
 
 
+def count_spam(conn, widget_id: str) -> None:
+    """One counter per widget per day, so a spam flood cannot fill the disk."""
+    conn.execute(
+        "INSERT INTO spam_blocked (widget_id, day, count) VALUES (?, ?, 1)"
+        " ON CONFLICT (widget_id, day) DO UPDATE SET count = count + 1",
+        (widget_id, timestamp()[:10]),
+    )
+
+
 OWNER_COLUMNS = "id, widget_id, data, country, country_code, city, geo_provider, origin, created_at"
 
 
