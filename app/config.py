@@ -1,0 +1,33 @@
+"""Settings, read from environment variables (and .env in development)."""
+import os
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"
+    port: int = 8000
+    public_base_url: str = "http://localhost:8000"
+    database_path: str = "hookline.db"
+    trust_proxy_headers: bool = False
+    session_hours: int = 24
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        """Each field is read from the variable with the same name in capitals."""
+        load_dotenv(ROOT / ".env")
+        values = {}
+        for field in fields(cls):
+            raw = os.getenv(field.name.upper(), "").strip()
+            if not raw:
+                continue
+            if field.type is bool:
+                values[field.name] = raw.lower() in ("1", "true", "yes", "on")
+            else:
+                values[field.name] = field.type(raw)
+        return cls(**values)
