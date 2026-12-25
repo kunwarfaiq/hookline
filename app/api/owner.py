@@ -1,4 +1,4 @@
-"""The owner API: accounts, widgets, submissions. Everything but signup and login needs a token."""
+"""The owner API: accounts, widgets, submissions, stats. Everything but signup and login needs a token."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -70,3 +70,14 @@ def list_submissions(
 @router.get("/submissions/{submission_id}", tags=["submissions"])
 def get_submission(submission_id: str, tenant_id: TenantId, request: Request):
     return request.app.state.submissions.get(tenant_id, submission_id)
+
+
+@router.get("/stats", tags=["submissions"])
+def get_stats(
+    tenant_id: TenantId,
+    request: Request,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+    widget_id: str | None = None,
+):
+    """Submissions per day, per widget and per country, plus spam blocked and failed emails."""
+    return request.app.state.stats.summary(tenant_id, days, widget_id)

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.middleware.gzip import GZipMiddleware
 
-from .api import errors, owner, public
+from .api import dashboard, errors, owner, public
 from .api.middleware import BodyLimit, PublicCors
 from .config import Settings
 from .data.db import Database
@@ -16,6 +16,7 @@ from .services.delivery import WidgetScripts
 from .services.geo import GeoLookup, Provider, read_ip_api, read_ipapi_co
 from .services.notifications import Notifications
 from .services.rate_limit import RateLimiter
+from .services.stats import Stats
 from .services.submissions import Submissions
 from .services.widgets import Widgets
 
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     app.state.notifications = notifications
     app.state.scripts = WidgetScripts()
     app.state.widgets = Widgets(db, settings.public_base_url)
+    app.state.stats = Stats(db)
     app.state.login_limit = RateLimiter(settings.login_burst, settings.login_per_second)
     app.state.visitor_limit = RateLimiter(settings.ip_burst, settings.ip_per_second)
     app.state.submissions = Submissions(
@@ -87,4 +89,5 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
 
     app.include_router(owner.router)
     app.include_router(public.router)
+    app.include_router(dashboard.router)
     return app

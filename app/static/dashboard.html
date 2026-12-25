@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hookline dashboard</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main id="login" hidden>
+    <h1>Hookline</h1>
+    <form id="login-form">
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+      <p id="login-error" role="alert"></p>
+    </form>
+  </main>
+
+  <main id="dashboard" hidden>
+    <header>
+      <h1>Submissions</h1>
+      <label>Widget <select id="widget"><option value="">All widgets</option></select></label>
+      <label>Period <select id="days">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select></label>
+      <button id="logout" class="quiet">Log out</button>
+    </header>
+
+    <p id="summary" role="status"></p>
+
+    <div class="scroll"><table id="submissions">
+      <thead><tr><th>Received</th><th>Widget</th><th>Answers</th><th>Location</th><th>Sent from</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <nav>
+      <button id="newer" class="quiet">Newer</button>
+      <span id="page"></span>
+      <button id="older" class="quiet">Older</button>
+    </nav>
+
+    <section>
+      <h2>Per widget</h2>
+      <div class="scroll"><table id="per-widget">
+        <thead><tr><th>Widget</th><th class="number">Submissions</th><th class="number">Spam blocked</th><th>Embed snippet</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <div class="columns">
+      <section>
+        <h2>Per country</h2>
+        <table id="per-country"><thead><tr><th>Country</th><th class="number">Submissions</th></tr></thead><tbody></tbody></table>
+      </section>
+      <section>
+        <h2>Per day (UTC)</h2>
+        <table id="per-day"><thead><tr><th>Day</th><th class="number">Submissions</th></tr></thead><tbody></tbody></table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -31,7 +31,7 @@ def main() -> None:
 
     settings = Settings.from_env()
     customer_site.make_server().start_in_background()
-    print(f"\n  API            http://localhost:{settings.port}\n  Customer site  http://localhost:{customer_site.PORT}\n", flush=True)
+    print(f"\n  API            http://localhost:{settings.port}/docs\n  Dashboard      http://localhost:{settings.port}/dashboard\n  Customer site  http://localhost:{customer_site.PORT}\n", flush=True)
 
     # uvicorn believes X-Forwarded-For from localhost by default, which would let a local proxy or
     # script pick its own IP and dodge the rate limit. We read that header ourselves, and only
