@@ -6,7 +6,7 @@ on 2026-12-25.
 - Lines starting with `PASS` come from `python -m scripts.probe`, which talks to a live server over HTTP.
   The server was started with `python run.py --mock-geo --fail-email`, so **every notification email was
   failing** during all of these checks.
-- Lines starting with `tests/` come from `python -m pytest -v` (122 passed).
+- Lines starting with `tests/` come from `python -m pytest -v` (136 passed).
 - The same tests and probes also pass on a clean Linux machine: [CI run](https://github.com/kunwarfaiq/flyrank-capstone-hookline/actions/runs/51786623104).
 
 ## Widget management

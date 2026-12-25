@@ -51,6 +51,10 @@ two-column foreign key `(widget_id, tenant_id)`, so the database itself refuses 
 filed under the wrong tenant. Another tenant's widget returns 404, not 403, so ids cannot be
 probed.
 
+**Two databases.** The same SQL runs on SQLite, the default, and on PostgreSQL, for hosts that wipe
+local files. Rules that must hold when two requests arrive together, such as one account per email and
+one row per `Idempotency-Key`, are unique constraints in the database, not checks in the code.
+
 **Visitor IP.** It is used for rate limiting and the geo lookup, and never stored.
 
 ## What happens to one submission
@@ -74,7 +78,8 @@ The IP limit runs before the widget limit. If it were the other way round, one a
 rejected requests would use up the widget's allowance and lock out real visitors.
 
 The notification runs later in a background worker: five attempts with growing delays, then the
-job is marked dead and an alert is logged. The visitor's response never waits for it.
+job is marked dead and an alert is logged. The visitor's response never waits for it. Between jobs the
+worker sleeps until a new submission or the next retry, so an idle site leaves its database alone.
 
 It is sent to the widget **owner**, not to the address typed into the form. Mailing whatever
 address a stranger types would let anyone use the form to flood someone else's inbox.

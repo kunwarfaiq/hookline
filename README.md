@@ -10,7 +10,8 @@ location, stores the lead, notifies the owner and shows it all on a dashboard.
 
 ![Two Hookline widgets on a page served from another origin](docs/images/popover-on-customer-site.png)
 
-FlyRank Internship, Backend Track capstone. Python, FastAPI and SQLite. No keys or accounts needed.
+FlyRank Internship, Backend Track capstone. Python and FastAPI, with SQLite or PostgreSQL. No keys or
+accounts needed.
 
 ## Run it
 
@@ -38,14 +39,19 @@ and the example file sets a stand-in address to look up. All settings are explai
 ## Check it
 
 ```
-python -m pytest                                  122 tests, no network needed
+python -m pytest                                  136 tests, no network needed
 
 python run.py --mock-geo --fail-email             in one terminal
 python -m scripts.probe                           in another: all six acceptance probes, live
 ```
 
-[EVIDENCE.md](EVIDENCE.md) has the output for every requirement. CI runs both on a clean machine
-for every push.
+[EVIDENCE.md](EVIDENCE.md) has the output for every requirement. CI runs both on clean machines for
+every push, once with SQLite and once with PostgreSQL.
+
+## Put it online
+
+It runs for free on Render and Neon, set up by [render.yaml](render.yaml). The steps are in
+[docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## How it works
 
@@ -82,8 +88,10 @@ The reasons behind these choices are in [docs/DESIGN.md](docs/DESIGN.md). The on
   use up a widget's allowance and lock out its real visitors.
 - **Emails go to the owner, never to the address typed in the form.** Otherwise anyone could use
   the form to flood somebody else's inbox.
-- **`X-Forwarded-For` is ignored** unless you turn it on, because any client can send it and look
-  like a new visitor each time.
+- **Headers that claim to hold the visitor's IP are ignored** unless `CLIENT_IP_HEADER` names one.
+  Any client can send them and look like a new visitor each time.
+- **The email worker sleeps until there is work.** Asking the database every second would keep a free
+  database awake around the clock.
 
 ## API
 
@@ -145,7 +153,8 @@ with different answers is a `409`.
 
 - **One server process.** The rate limits live in memory, so they reset on a restart and would not
   be shared between several servers. That would need something like Redis.
-- **SQLite.** Right for one machine, with one write at a time. PostgreSQL would be the next step.
+- **SQLite is the default.** It is right for one machine, with one write at a time. Set `DATABASE_URL`
+  to use PostgreSQL.
 - **An email can arrive twice** if the server dies after sending it but before noting that it was sent.
 - **The honeypot stops simple bots,** not one written for this form. A challenge would be next.
 - **ip-api.com's free service has no HTTPS,** so visitor IPs travel to it unencrypted. The IP is
