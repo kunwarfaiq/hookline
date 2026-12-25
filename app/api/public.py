@@ -1,11 +1,14 @@
 """The public API, called from websites we do not control. No auth, so trust nothing."""
+import hashlib
 import json
+import re
 from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, Field
 
+from ..errors import NotFound
 from ..services.rate_limit import ip_key
 from .deps import client_ip
 from .errors import error_response
@@ -15,6 +18,49 @@ router = APIRouter()
 
 IDEMPOTENCY_KEY = r"^[A-Za-z0-9_-]{8,100}$"
 SafeText = Annotated[str, AfterValidator(storable)]
+
+
+# How long browsers may reuse each file without asking us again.
+BUNDLE_CACHE = "public, max-age=31536000, immutable"  # a year: its address changes with its content
+LOADER_CACHE = "public, max-age=300"  # how soon a new release reaches every site
+CONFIG_CACHE = "public, max-age=60"  # how soon an owner's edit is visible
+
+
+def cached(request: Request, body: bytes, media_type: str, cache_control: str) -> Response:
+    """Answer with cache headers, or with an empty 304 if the browser already has this exact version."""
+    etag = f'"{hashlib.sha256(body).hexdigest()[:16]}"'
+    headers = {"Cache-Control": cache_control, "ETag": etag, "X-Content-Type-Options": "nosniff"}
+    known = [tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")]
+    if etag in known:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type=media_type, headers=headers)
+
+
+@router.head("/widget.js", include_in_schema=False)
+@router.get("/widget.js", tags=["public"])
+async def loader(request: Request, id: str = ""):
+    """What the embed snippet points at: a tiny script that loads the current bundle."""
+    return cached(request, request.app.state.scripts.loader, "text/javascript", LOADER_CACHE)
+
+
+@router.head("/assets/{name}", include_in_schema=False)
+@router.get("/assets/{name}", tags=["public"])
+async def bundle(name: str, request: Request):
+    scripts = request.app.state.scripts
+    if not re.fullmatch(r"widget\.[0-9a-f]{10}\.js", name):
+        raise NotFound("No such file.")
+    # Just after a release, a cached loader may still ask for the old bundle. Give it the current
+    # one so the widget keeps working, but do not let that be cached under the old address.
+    cache = BUNDLE_CACHE if name == scripts.bundle_name else LOADER_CACHE
+    return cached(request, scripts.bundle, "text/javascript", cache)
+
+
+@router.head("/widgets/{widget_id}/config", include_in_schema=False)
+@router.get("/widgets/{widget_id}/config", tags=["public"])
+def widget_config(widget_id: str, request: Request):
+    config = request.app.state.widgets.public_config(widget_id)
+    body = json.dumps(config, separators=(",", ":"), ensure_ascii=False).encode()
+    return cached(request, body, "application/json", CONFIG_CACHE)
 
 
 class SubmissionBody(Body):

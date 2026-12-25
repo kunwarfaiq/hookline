@@ -2,6 +2,9 @@
 from ..data import widgets
 from ..data.db import Database
 from ..errors import NotFound
+from .spam import HONEYPOT_FIELD
+
+PUBLIC_KEYS = ("id", "type", "title", "description", "fields", "button_text", "display")
 
 
 class Widgets:
@@ -37,6 +40,14 @@ class Widgets:
         with self.db.write() as conn:
             if not widgets.delete(conn, tenant_id, widget_id):
                 raise NotFound("Widget not found.")
+
+    def public_config(self, widget_id: str) -> dict:
+        """Only what the script needs to draw the form. Nothing about the owner."""
+        with self.db.read() as conn:
+            widget = widgets.public(conn, widget_id)
+        if widget is None:
+            raise NotFound("Widget not found.")
+        return {**{key: widget[key] for key in PUBLIC_KEYS}, "honeypot": HONEYPOT_FIELD}
 
     def _for_owner(self, widget: dict) -> dict:
         shown = {key: value for key, value in widget.items() if key != "tenant_id"}

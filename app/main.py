@@ -4,6 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.middleware.gzip import GZipMiddleware
 
 from .api import errors, owner, public
 from .api.middleware import BodyLimit, PublicCors
@@ -11,6 +12,7 @@ from .config import Settings
 from .data.db import Database
 from .services import email
 from .services.accounts import Accounts
+from .services.delivery import WidgetScripts
 from .services.geo import GeoLookup, Provider, read_ip_api, read_ipapi_co
 from .services.notifications import Notifications
 from .services.rate_limit import RateLimiter
@@ -64,6 +66,7 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     app.state.db = db
     app.state.accounts = Accounts(db, settings.session_hours)
     app.state.notifications = notifications
+    app.state.scripts = WidgetScripts()
     app.state.widgets = Widgets(db, settings.public_base_url)
     app.state.login_limit = RateLimiter(settings.login_burst, settings.login_per_second)
     app.state.visitor_limit = RateLimiter(settings.ip_burst, settings.ip_per_second)
@@ -72,9 +75,10 @@ def create_app(settings: Settings | None = None, geo_transport=None) -> FastAPI:
     )
 
     errors.install(app)
-    # The last one added runs first: CORS, then the size limit, then the crash handler, then the routes.
+    # The last one added runs first: CORS, compression, the size limit, the crash handler, then the routes.
     app.add_middleware(errors.UnhandledErrors)
     app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes, seconds=settings.body_timeout_seconds)
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(PublicCors)
 
     @app.get("/health", tags=["service"])
