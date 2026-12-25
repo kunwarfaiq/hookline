@@ -2,6 +2,7 @@
 
     python run.py               real geo providers
     python run.py --mock-geo    local stand-ins that can be switched off, see scripts/mock_geo.py
+    python run.py --fail-email  every notification email breaks, submissions must not
 """
 import argparse
 import os
@@ -16,6 +17,7 @@ from scripts import mock_geo
 def main() -> None:
     parser = argparse.ArgumentParser(description="Start Hookline.")
     parser.add_argument("--mock-geo", action="store_true", help="use local geo providers with an off switch")
+    parser.add_argument("--fail-email", action="store_true", help="make every notification email fail")
     options = parser.parse_args()
 
     if options.mock_geo:
@@ -23,6 +25,9 @@ def main() -> None:
         os.environ["GEO_PROVIDER_A_URL"] = f"http://127.0.0.1:{mock_geo.PORT}/a/{{ip}}"
         os.environ["GEO_PROVIDER_B_URL"] = f"http://127.0.0.1:{mock_geo.PORT}/b/{{ip}}"
         os.environ["GEO_LOCAL_TEST_IP"] = "8.8.8.8"
+
+    if options.fail_email:
+        os.environ["EMAIL_MODE"] = "fail"
 
     settings = Settings.from_env()
     # uvicorn believes X-Forwarded-For from localhost by default, which would let a local proxy or

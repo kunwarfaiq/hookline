@@ -29,6 +29,14 @@ class Settings:
     geo_provider_b_url: str = "https://ipapi.co/{ip}/json/"
     geo_timeout_seconds: float = 1.5
     geo_local_test_ip: str = ""
+    email_mode: str = "console"  # console, smtp, or fail
+    email_from: str = "hookline@localhost"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str = ""
+    smtp_password: str = ""
+    notify_max_attempts: int = 5
+    notify_retry_seconds: float = 2
 
     @classmethod
     def from_env(cls) -> "Settings":

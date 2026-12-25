@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-from ..data import submissions, widgets
+from ..data import jobs, submissions, widgets
 from ..data.db import Database, new_id
 from ..errors import Conflict, NotFound
 from .geo import GeoLookup
@@ -67,6 +67,7 @@ class Submissions:
                     raise Conflict("This Idempotency-Key was already used for a different submission.")
                 return Receipt(earlier["id"], replayed=True)
             stored = submissions.insert(conn, widget, data, data_hash, location, origin, key)
+            jobs.add(conn, stored["id"])
         return Receipt(stored["id"])
 
     def list(self, tenant_id: str, widget_id: str | None, limit: int, offset: int) -> dict:
